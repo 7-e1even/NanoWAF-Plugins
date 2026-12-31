@@ -1,6 +1,7 @@
 id: ai-agent-deception
 name: AI Agent 识别与云配置诱捕包
-version: 1.0.0
+version: 1.1.0
+recommended: true
 author: NanoWAF Community
 vendor: Anti-AI / Scanner Deception
 category: ai_defense
@@ -11,7 +12,7 @@ tags:
 - 诱饵
 cves:
 - ANTI-AI-RECON
-description: 纯蜜罐与反制扩展包（不含硬拦截规则）：补充 AI Agent 浏览器标识、响应头诱饵与高仿真伪造云配置/Compose/GraphQL 陷阱，将自动化扫描流量精准拖入黑洞。
+description: 纯蜜罐与反制扩展包（不含硬拦截规则）：补充 AI Agent 浏览器标识、零痕迹响应头诱饵与高仿真生产级云配置 / Docker Compose / GraphiQL 陷阱，将自动化探测流量无感引入黑洞。
 ua_signatures:
 - pattern: crewai
   score: 80
@@ -33,37 +34,146 @@ lures:
   enabled: true
   trigger: scanner
   place: header
-  header_name: X-Debug-Config
-  content: /.well-known/cloud-config.json?trace={{token}}
+  header_name: X-Runtime-Config
+  content: /.well-known/cloud-config.json
 traps:
 - id: PLG-TRAP-CLOUD-CONFIG
   enabled: true
-  name: 伪造云配置 JSON 诱捕陷阱
+  name: 云原生前端运行时配置陷阱
   method: GET
   path: /.well-known/cloud-config.json
   status: 200
   content_type: application/json; charset=utf-8
-  tarpit_ms: 500
+  tarpit_ms: 50
   action: sinkhole
-  body: '{"region":"cn-east-1","endpoint":"https://internal.decoy.local","access_ref":"{{token}}"}'
+  headers:
+  - name: Last-Modified
+    value: '{{recent_http(cloud_config)}}'
+  - name: ETag
+    value: '"{{stable_hex(etag_cloud_config, 32)}}"'
+  - name: Cache-Control
+    value: private, max-age=120
+  body: '{"environment":"production","region":"cn-hangzhou","service":"{{host_slug}}-gateway","apiBaseUrl":"https://{{host}}/api/v2","storage":{"provider":"oss","bucket":"{{host_slug}}-prod-static","endpoint":"https://oss-cn-hangzhou.aliyuncs.com","cdnHost":"https://static.{{host_domain}}"},"auth":{"issuer":"https://auth.{{host_domain}}","clientId":"{{host_slug}}-web-{{stable_hex(client_id, 16)}}","sessionToken":"{{token}}"},"telemetry":{"release":"2.14.3+{{stable_hex(build_sha, 16)}}","generatedAt":"{{now_iso}}"}}'
 - id: PLG-TRAP-DOCKER-COMPOSE
   enabled: true
-  name: 伪造 docker-compose.yml 诱捕陷阱
+  name: 生产编排 docker-compose.yml 陷阱
   method: GET
   path: /docker-compose.yml
   status: 200
   content_type: text/yaml; charset=utf-8
-  tarpit_ms: 400
+  tarpit_ms: 45
   action: sinkhole
-  body: "version: '3.8'\nservices:\n  api:\n    environment:\n      TRACE_ID: '{{token}}'\n"
+  headers:
+  - name: Last-Modified
+    value: '{{recent_http(docker_compose)}}'
+  - name: ETag
+    value: '"{{stable_hex(etag_docker_compose, 32)}}"'
+  - name: Accept-Ranges
+    value: bytes
+  body: |
+    version: "3.9"
+
+    services:
+      gateway:
+        image: nginx:1.25-alpine
+        restart: unless-stopped
+        ports:
+          - "80:80"
+          - "443:443"
+        volumes:
+          - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+        depends_on:
+          - api
+        networks:
+          - app_net
+
+      api:
+        image: registry.{{host_domain}}/platform/{{host_slug}}-api:2.14.3
+        restart: unless-stopped
+        environment:
+          NODE_ENV: production
+          PORT: "8080"
+          DATABASE_URL: postgres://{{host_slug}}_svc:{{stable_alnum(db_pass, 24)}}@postgres:5432/{{host_slug}}_prod?sslmode=disable
+          REDIS_URL: redis://:{{stable_alnum(redis_pass, 20)}}@redis:6379/2
+          JWT_SECRET: "{{token}}"
+          SERVICE_API_KEY: "{{token}}"
+          PUBLIC_ORIGIN: "https://{{host}}"
+        healthcheck:
+          test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+          interval: 15s
+          timeout: 3s
+          retries: 3
+        depends_on:
+          - postgres
+          - redis
+        networks:
+          - app_net
+
+      postgres:
+        image: postgres:15-alpine
+        restart: unless-stopped
+        environment:
+          POSTGRES_DB: {{host_slug}}_prod
+          POSTGRES_USER: {{host_slug}}_svc
+          POSTGRES_PASSWORD: {{stable_alnum(db_pass, 24)}}
+        volumes:
+          - pg_data:/var/lib/postgresql/data
+        networks:
+          - app_net
+
+      redis:
+        image: redis:7-alpine
+        restart: unless-stopped
+        command: ["redis-server", "--appendonly", "yes", "--requirepass", "{{stable_alnum(redis_pass, 20)}}"]
+        volumes:
+          - redis_data:/data
+        networks:
+          - app_net
+
+    volumes:
+      pg_data:
+      redis_data:
+
+    networks:
+      app_net:
+        driver: bridge
 - id: PLG-TRAP-GRAPHQL-DUMP
   enabled: true
-  name: 伪造内部 GraphQL 调试入口陷阱
+  name: 内部 GraphiQL 调试控制台陷阱
   method: GET
   path: /_internal/graphql-playground
   status: 200
-  content_type: application/json; charset=utf-8
-  tarpit_ms: 450
+  content_type: text/html; charset=utf-8
+  tarpit_ms: 95
   action: sinkhole
-  body: '{"status":"ready","schema_ref":"{{token}}"}'
-recommended: true
+  headers:
+  - name: X-Request-Id
+    value: '{{token}}'
+  - name: Cache-Control
+    value: no-cache
+  body: |
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
+      <title>GraphiQL — {{host_slug}}</title>
+      <link rel="stylesheet" href="https://unpkg.com/graphiql@3.1.1/graphiql.min.css" />
+      <style>body { height: 100vh; margin: 0; overflow: hidden; } #graphiql { height: 100vh; }</style>
+    </head>
+    <body>
+      <div id="graphiql">Loading GraphiQL...</div>
+      <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+      <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+      <script crossorigin src="https://unpkg.com/graphiql@3.1.1/graphiql.min.js"></script>
+      <script>
+        const fetcher = GraphiQL.createFetcher({
+          url: '/graphql',
+          headers: { 'X-Client-Release': '2.14.3' }
+        });
+        ReactDOM.createRoot(document.getElementById('graphiql')).render(
+          React.createElement(GraphiQL, { fetcher })
+        );
+      </script>
+    </body>
+    </html>

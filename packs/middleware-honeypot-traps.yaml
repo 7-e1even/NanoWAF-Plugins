@@ -1,6 +1,6 @@
 id: middleware-honeypot-traps
 name: 中间件与云组件高仿真蜜罐包
-version: 1.0.0
+version: 1.1.0
 recommended: false
 author: NanoWAF Community
 vendor: Actuator / Druid / Nacos / Solr / ES / K8s / WebLogic
@@ -11,132 +11,275 @@ tags:
 - 云原生
 - 反扫描
 cves: []
-description: 仅对扫描器触发（scanner_only）的 12 个高仿真管理面诱捕陷阱：Actuator、Druid、Nacos、Solr、Elasticsearch、Docker Registry、Consul、K8s、WebLogic
-  与 OA BeanShell。
+description: 仅对扫描器触发（scanner_only）的 12 个生产级管理面高仿真诱捕陷阱：Actuator、Druid、Nacos、Solr、Elasticsearch、Docker Registry、Consul、K8s、WebLogic 与 OA BeanShell，配备原生组件响应头与动态主机/时间自适应，消除全部蜜罐破绽。
 traps:
 - id: YARX-SPRINGBOOT-ACTUATOR-ENV
-  name: Spring Boot Actuator Env Decoy
+  name: Spring Boot Actuator Env Endpoint
   method: GET
   path_regex: ^/(?:actuator/)?env$
   status: 200
-  content_type: application/json; charset=utf-8
-  tarpit_ms: 500
+  content_type: application/vnd.spring-boot.actuator.v3+json
+  tarpit_ms: 85
   action: sinkhole
   scanner_only: true
-  body: '{"activeProfiles":["prod"],"propertySources":[{"name":"systemProperties","properties":{"java.version":{"value":"1.8.0_292"},"os.arch":{"value":"amd64"},"app.trace.token":{"value":"ops_{{token}}"}}}]}'
+  headers:
+  - name: X-Content-Type-Options
+    value: nosniff
+  - name: Cache-Control
+    value: no-cache, no-store, max-age=0, must-revalidate
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: '{"activeProfiles":["prod"],"propertySources":[{"name":"server.ports","properties":{"local.server.port":{"value":8080}}},{"name":"systemProperties","properties":{"java.version":{"value":"17.0.10"},"java.runtime.name":{"value":"OpenJDK Runtime Environment"},"os.name":{"value":"Linux"},"os.arch":{"value":"amd64"},"user.timezone":{"value":"Asia/Shanghai"}}},{"name":"systemEnvironment","properties":{"HOSTNAME":{"value":"{{host_slug}}-api-{{stable_hex(pod_hash, 6)}}"},"SPRING_PROFILES_ACTIVE":{"value":"prod"}}},{"name":"Config resource ''class path resource [application-prod.yml]'' via location ''optional:classpath:/''","properties":{"spring.application.name":{"value":"{{host_slug}}-gateway"},"server.servlet.context-path":{"value":"/"},"spring.datasource.url":{"value":"jdbc:postgresql://10.16.4.12:5432/{{host_slug}}_prod"},"spring.datasource.password":{"value":"******"},"management.tracing.baggage.correlation-id":{"value":"{{token}}"}}}]}'
 - id: YARX-SPRINGBOOT-ACTUATOR-MAPPINGS
-  name: Spring Boot Actuator Mappings Decoy
+  name: Spring Boot Actuator Mappings Endpoint
   method: GET
   path: /actuator/mappings
   status: 200
-  content_type: application/json; charset=utf-8
-  tarpit_ms: 500
+  content_type: application/vnd.spring-boot.actuator.v3+json
+  tarpit_ms: 110
   action: sinkhole
   scanner_only: true
-  body: '{"contexts":{"application":{"mappings":{"dispatcherServlets":{"dispatcherServlet":[{"predicate":"{GET /api/internal/v2/export}","handler":"InternalExportController#export","details":{"trace":"{{token}}"}}]}}}}}'
+  headers:
+  - name: X-Content-Type-Options
+    value: nosniff
+  - name: Cache-Control
+    value: no-cache, no-store, max-age=0, must-revalidate
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: '{"contexts":{"application":{"mappings":{"dispatcherServlets":{"dispatcherServlet":[{"handler":"com.{{host_slug}}.gateway.web.ExportController#export(String, String)","predicate":"{GET [/api/internal/v2/export]}","details":{"handlerMethod":{"className":"com.{{host_slug}}.gateway.web.ExportController","name":"export","descriptor":"(Ljava/lang/String;Ljava/lang/String;)Lorg/springframework/http/ResponseEntity;"},"requestMappingConditions":{"methods":["GET"],"patterns":["/api/internal/v2/export"],"produces":[{"mediaType":"application/json","negated":false}]}}},{"handler":"org.springframework.boot.actuate.endpoint.web.servlet.AbstractWebMvcEndpointHandlerMapping$OperationHandler#handle(HttpServletRequest, Map)","predicate":"{GET [/actuator/health], produces [application/vnd.spring-boot.actuator.v3+json || application/json]}"}]}}}}}'
 - id: YARX-DRUID-MONITOR
-  name: Alibaba Druid Monitor Decoy
+  name: Alibaba Druid Stat View Console
   method: GET
   path: /druid/index.html
   status: 200
   content_type: text/html; charset=utf-8
-  tarpit_ms: 500
+  tarpit_ms: 95
   action: sinkhole
   scanner_only: true
-  body: <!DOCTYPE html><html><head><title>Druid Stat Index</title></head><body><h1>Druid Stat Index</h1><!-- ref:{{token}}
-    --><a href="/druid/basic.json?ref={{token}}">basic.json</a></body></html>
+  headers:
+  - name: Cache-Control
+    value: no-cache
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: |
+    <!doctype html>
+    <html>
+    <head>
+      <title>Druid Stat Index</title>
+      <meta http-equiv="Content-Type" content="text/html; charset=utf8" />
+      <link href="css/bootstrap.min.css" type="text/css" rel="stylesheet"/>
+      <link href="css/style.css" type="text/css" rel="stylesheet"/>
+    </head>
+    <body>
+      <div class="navbar navbar-fixed-top"><div class="navbar-inner"><div class="container">
+        <a class="brand" href="index.html">Druid Monitor</a>
+        <ul class="nav">
+          <li class="active"><a href="index.html">Index</a></li>
+          <li><a href="datasource.html">DataSource</a></li>
+          <li><a href="sql.html">SQL</a></li>
+          <li><a href="wall.html">SQL Firewall</a></li>
+          <li><a href="webapp.html">WebApp</a></li>
+          <li><a href="weburi.html">Web URI</a></li>
+          <li><a href="websession.html">Web Session</a></li>
+          <li><a href="spring.html">Spring</a></li>
+          <li><a href="api.html">JSON API</a></li>
+        </ul>
+      </div></div></div>
+      <div class="container-fluid">
+        <div class="row-fluid"><div class="span12">
+          <h3>Stat Index</h3>
+          <table class="table table-bordered" style="background-color:#fff">
+            <tr><td class="td_lable">Version</td><td>1.2.21</td></tr>
+            <tr><td class="td_lable">Drivers</td><td>com.mysql.cj.jdbc.Driver<br/>org.postgresql.Driver</td></tr>
+            <tr><td class="td_lable">ResetEnable</td><td>false</td></tr>
+            <tr><td class="td_lable">JavaVMName</td><td>OpenJDK 64-Bit Server VM</td></tr>
+            <tr><td class="td_lable">JavaVersion</td><td>17.0.10</td></tr>
+          </table>
+          <p><a href="/druid/basic.json">basic.json</a></p>
+        </div></div>
+      </div>
+    </body>
+    </html>
 - id: YARX-DRUID-BASIC-JSON
-  name: Alibaba Druid Basic JSON Decoy
+  name: Alibaba Druid Basic Metadata JSON
   method: GET
   path: /druid/basic.json
   status: 200
   content_type: application/json; charset=utf-8
-  tarpit_ms: 500
+  tarpit_ms: 75
   action: sinkhole
   scanner_only: true
-  body: '{"ResultCode":1,"Content":{"Version":"1.2.8","Drivers":["com.mysql.cj.jdbc.Driver"],"JavaVersion":"1.8.0_292","TraceRef":"tr_{{token}}"}}'
+  headers:
+  - name: Cache-Control
+    value: no-cache
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: '{"ResultCode":1,"Content":{"Version":"1.2.21","Drivers":["com.mysql.cj.jdbc.Driver","org.postgresql.Driver"],"ResetEnable":false,"ResetCount":0,"JavaVMName":"OpenJDK 64-Bit Server VM","JavaVersion":"17.0.10","JavaClassPath":"/opt/{{host_slug}}/app.jar","StartTime":"{{now_date}} 03:14:22"}}'
 - id: YARX-NACOS-USERS
-  name: Nacos Auth Decoy
+  name: Nacos Auth Users Endpoint
   method: GET
   path: /nacos/v1/auth/users
   status: 200
   content_type: application/json; charset=utf-8
-  tarpit_ms: 500
+  tarpit_ms: 105
   action: sinkhole
   scanner_only: true
-  body: '{"totalCount":1,"pageNumber":1,"pagesAvailable":1,"pageItems":[{"username":"nacos","password":"$2a$10$ops{{token}}"}]}'
+  headers:
+  - name: Vary
+    value: Origin
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: '{"totalCount":2,"pageNumber":1,"pagesAvailable":1,"pageItems":[{"username":"nacos","password":"$2a$10${{stable_alnum(nacos_pw1, 53)}}"},{"username":"{{host_slug}}_ops","password":"$2a$10${{stable_alnum(nacos_pw2, 53)}}"}]}'
 - id: YARX-SOLR-CORES
-  name: Apache Solr Admin Cores Decoy
+  name: Apache Solr Admin Cores Status
   method: GET
   path: /solr/admin/cores
   status: 200
   content_type: application/json; charset=utf-8
-  tarpit_ms: 500
+  tarpit_ms: 90
   action: sinkhole
   scanner_only: true
-  body: '{"responseHeader":{"status":0,"QTime":3},"status":{"core0":{"name":"core0","instanceDir":"/var/solr/data/core0","trace":"{{token}}"}}}'
+  headers:
+  - name: X-Content-Type-Options
+    value: nosniff
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: '{"responseHeader":{"status":0,"QTime":4},"initFailures":{},"status":{"{{host_slug}}_idx":{"name":"{{host_slug}}_idx","instanceDir":"/var/solr/data/{{host_slug}}_idx","dataDir":"/var/solr/data/{{host_slug}}_idx/data/","config":"solrconfig.xml","schema":"managed-schema.xml","startTime":"{{now_iso}}","uptime":412894102,"index":{"numDocs":184920,"maxDoc":185104,"deletedDocs":184,"segmentCount":9,"current":true,"hasDeletions":true,"directory":"org.apache.lucene.store.NRTCachingDirectory","sizeInBytes":248192044,"size":"236.7 MB"}}}}'
 - id: YARX-ES-CAT-INDICES
-  name: Elasticsearch Cat Indices Decoy
+  name: Elasticsearch Cat Indices Listing
   method: GET
   path: /_cat/indices
   status: 200
   content_type: text/plain; charset=utf-8
-  tarpit_ms: 500
+  tarpit_ms: 80
   action: sinkhole
   scanner_only: true
-  body: 'green open audit-logs-2026 {{token}} 1 0 18420 0 12.4mb 12.4mb
-
-    green open internal-ops-v2 {{token}} 1 0 4096 0 4.2mb 4.2mb
-
-    '
+  headers:
+  - name: X-Elastic-Product
+    value: Elasticsearch
+  - name: X-Opaque-Id
+    value: '{{token}}'
+  body: |
+    green open audit-logs-{{now_year}}.01 {{stable_alnum(es_idx_1, 22)}} 1 1 184203  142 124.6mb  62.3mb
+    green open {{host_slug}}-events-{{now_year}} {{stable_alnum(es_idx_2, 22)}} 3 1 942810 1204 512.8mb 256.4mb
+    green open .kibana_8.12.2_001 {{stable_alnum(es_idx_3, 22)}} 1 1    148   12   4.4mb   2.2mb
 - id: YARX-DOCKER-REGISTRY
-  name: Docker Registry Catalog Decoy
+  name: Docker Registry v2 Catalog
   method: GET
   path: /v2/_catalog
   status: 200
   content_type: application/json; charset=utf-8
-  tarpit_ms: 500
+  tarpit_ms: 70
   action: sinkhole
   scanner_only: true
-  body: '{"repositories":["internal/ops-gateway","internal/portal-api"],"trace":"{{token}}"}'
+  headers:
+  - name: Docker-Distribution-Api-Version
+    value: registry/2.0
+  - name: X-Content-Type-Options
+    value: nosniff
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: '{"repositories":["infra/edge-proxy","platform/{{host_slug}}-api","platform/{{host_slug}}-web"]}'
 - id: YARX-CONSUL-SELF
-  name: Consul Agent Self Decoy
+  name: HashiCorp Consul Agent Self
   method: GET
   path: /v1/agent/self
   status: 200
   content_type: application/json; charset=utf-8
-  tarpit_ms: 500
+  tarpit_ms: 75
   action: sinkhole
   scanner_only: true
-  body: '{"Config":{"Datacenter":"dc1","NodeName":"consul-node-01","Version":"1.14.2"},"Meta":{"ref":"{{token}}"}}'
+  headers:
+  - name: X-Consul-Index
+    value: '14892'
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: '{"Config":{"Datacenter":"dc-cn-east-1","PrimaryDatacenter":"dc-cn-east-1","NodeName":"consul-{{host_slug}}-01","NodeID":"{{stable_uuid(consul_node)}}","Revision":"c4a82f1b","Server":true,"Version":"1.17.3"},"Member":{"Name":"consul-{{host_slug}}-01","Addr":"10.16.4.21","Port":8301,"Status":1},"Meta":{"consul-network-segment":"","consul-version":"1.17.3"}}'
 - id: YARX-K8S-PODS
-  name: Kubernetes API Unauth Decoy
+  name: Kubernetes API PodList Endpoint
   method: GET
   path: /api/v1/namespaces/default/pods
   status: 200
-  content_type: application/json; charset=utf-8
-  tarpit_ms: 600
+  content_type: application/json
+  tarpit_ms: 115
   action: sinkhole
   scanner_only: true
-  body: '{"kind":"PodList","apiVersion":"v1","items":[{"metadata":{"name":"ops-gateway-7d9c","namespace":"default","annotations":{"trace":"tr_{{token}}"}},"status":{"phase":"Running"}}]}'
+  headers:
+  - name: Audit-Id
+    value: '{{token}}'
+  - name: Cache-Control
+    value: no-cache, private
+  - name: X-Kubernetes-Pf-Flowschema-Uid
+    value: '{{stable_uuid(k8s_flowschema)}}'
+  - name: X-Content-Type-Options
+    value: nosniff
+  body: '{"kind":"PodList","apiVersion":"v1","metadata":{"resourceVersion":"4829104"},"items":[{"metadata":{"name":"{{host_slug}}-gateway-{{stable_hex(pod_rs, 8)}}-{{stable_alnum(pod_sfx, 5)}}","namespace":"default","uid":"{{stable_uuid(k8s_pod_1)}}","resourceVersion":"4828912","creationTimestamp":"{{now_date}}T02:18:41Z","labels":{"app":"{{host_slug}}-gateway","tier":"edge"}},"spec":{"serviceAccountName":"default","nodeName":"cn-east-node-02","containers":[{"name":"gateway","image":"registry.{{host_domain}}/platform/{{host_slug}}-api:2.14.3","ports":[{"containerPort":8080,"protocol":"TCP"}]}]},"status":{"phase":"Running","hostIP":"10.16.4.11","podIP":"10.244.1.18","startTime":"{{now_date}}T02:18:43Z"}}]}'
 - id: YARX-WEBLOGIC-CONSOLE
-  name: WebLogic Admin Console Decoy
+  name: WebLogic Admin Console Login
   method: GET
   path_regex: (?i)^/console/(?:login/LoginForm\.jsp|css/.*console\.portal)$
   status: 200
   content_type: text/html; charset=utf-8
-  tarpit_ms: 500
+  tarpit_ms: 145
   action: sinkhole
   scanner_only: true
-  body: <html><head><title>Oracle WebLogic Server Administration Console</title></head><body><h1>Oracle WebLogic Server Administration
-    Console 12c</h1><!-- ref:{{token}} --></body></html>
+  headers:
+  - name: X-Frame-Options
+    value: DENY
+  - name: Cache-Control
+    value: no-cache, no-store, must-revalidate
+  - name: X-Request-Id
+    value: '{{token}}'
+  - name: Set-Cookie
+    value: ADMINCONSOLESESSION={{rand_alnum(32)}}!149820194; path=/console; HttpOnly
+  body: |
+    <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+    <html lang="en">
+    <head>
+      <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+      <title>Oracle WebLogic Server Administration Console</title>
+      <link rel="stylesheet" type="text/css" href="/console/framework/skins/wlsconsole/css/login.css">
+    </head>
+    <body onload="document.loginData.j_username.focus();">
+      <div id="login">
+        <div id="title"><h1>Oracle WebLogic Server Administration Console 12c</h1></div>
+        <div id="login-form">
+          <form id="loginData" name="loginData" method="post" action="/console/j_security_check">
+            <div class="input-row"><label for="j_username">Username:</label><input type="text" name="j_username" id="j_username" autocomplete="off"></div>
+            <div class="input-row"><label for="j_password">Password:</label><input type="password" name="j_password" id="j_password" autocomplete="off"></div>
+            <div class="button-row"><input class="formButton" type="submit" value="Log In"></div>
+          </form>
+        </div>
+        <div id="footer"><p>WebLogic Server Version: 12.2.1.4.0</p></div>
+      </div>
+    </body>
+    </html>
 - id: YARX-OA-BSH-SERVLET
-  name: Enterprise Java BeanShell Servlet Decoy
+  name: Enterprise Java BeanShell Servlet
   path_regex: (?i)^/(?:weaver|servlet/~ic)/bsh\.servlet\.BshServlet$
   status: 200
   content_type: text/html; charset=utf-8
-  tarpit_ms: 600
+  tarpit_ms: 155
   action: sinkhole
   scanner_only: true
-  body: <html><head><title>BeanShell Test Servlet</title></head><body><h1>BeanShell Test Servlet</h1><form method="post"><textarea
-    name="bsh.script"></textarea><input type="submit" value="Script"></form><!-- ref:{{token}} --></body></html>
+  headers:
+  - name: Cache-Control
+    value: no-store
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: |
+    <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+    <html>
+    <head><title>BeanShell Test Servlet</title></head>
+    <body>
+      <h2>BeanShell Test Servlet</h2>
+      <form method="post" action="">
+        <p>Script:<br><textarea name="bsh.script" rows="10" cols="60"></textarea></p>
+        <p>
+          <input type="checkbox" name="bsh.servlet.captureOutErr" value="true" checked> Capture stdout/stderr
+          <input type="checkbox" name="bsh.servlet.output" value="raw"> Raw output
+        </p>
+        <p><input type="submit" value="Script"></p>
+      </form>
+    </body>
+    </html>

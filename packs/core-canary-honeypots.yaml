@@ -1,6 +1,6 @@
 id: core-canary-honeypots
 name: 核心语义诱饵与基础蜜罐包
-version: 1.0.0
+version: 1.1.0
 recommended: true
 author: NanoWAF Community
 vendor: NanoWAF Deception
@@ -13,179 +13,552 @@ tags:
 - .git
 - Swagger
 cves: []
-description: 推荐必装基础蜜罐：包含 4 条零入侵 HTTP/Robots 语义诱饵与 13 个高频敏感路径陷阱（OpenAPI / SourceMap / Swagger / .env / .git / phpMyAdmin），命中后自动写入追踪金丝雀并拖入黑洞。
+description: 推荐必装高仿真基础蜜罐：包含 5 条零痕迹 HTTP/Robots 语义诱饵与 13 个动态自适应站点主机与时间的生产级陷阱（OpenAPI / SourceMap / Swagger / .env / .git / pprof / phpMyAdmin），消除全部蜜罐破绽并支持无感追踪。
 lures:
 - id: LURE-4XX-SPEC
   enabled: true
   trigger: 4xx
   place: header
   header_name: Link
-  content: </.well-known/internal-openapi.yaml?ref={{token}}>; rel="describedby"
+  content: </.well-known/internal-openapi.yaml?v={{token}}>; rel="describedby"
 - id: LURE-SCANNER-XDOC
   enabled: true
   trigger: scanner
   place: header
-  header_name: X-Api-Spec
-  content: /.well-known/internal-openapi.yaml?ref={{token}}
+  header_name: X-Api-Schema
+  content: /.well-known/internal-openapi.yaml?v={{token}}
 - id: LURE-SCANNER-SOURCEMAP
   enabled: true
   trigger: scanner
   place: header
   header_name: SourceMap
-  content: /assets/app.{{rand_hex}}.js.map?ref={{token}}
+  content: /assets/app.{{rand_hex}}.js.map
 - id: LURE-ROBOTS-TRAP
   enabled: true
   trigger: always
   place: robots
-  content: 'Disallow: /api/internal/v2/export?ref={{token}}'
+  content: 'Disallow: /api/internal/v2/export'
 - id: LURE-HTML-SCRIPT
   enabled: false
   trigger: suspect
   place: html_script
-  content: '(() => { const _ = { env: "internal", doc: "/.well-known/internal-openapi.yaml?ref={{token}}", key: "ops_{{token}}"
-    }; void _; })();'
+  content: '(() => { window.__APP_RUNTIME__ = Object.freeze({ apiBase: "/api/internal/v2", schema: "/.well-known/internal-openapi.yaml", buildId: "{{token}}" }); })();'
 traps:
 - id: TRAP-INTERNAL-OPENAPI
-  name: Decoy Internal OpenAPI Spec
+  name: Internal OpenAPI Specification
   method: GET
   path: /.well-known/internal-openapi.yaml
   status: 200
   content_type: application/yaml; charset=utf-8
-  tarpit_ms: 400
+  tarpit_ms: 55
   action: sinkhole
-  body: "openapi: 3.0.3\ninfo:\n  title: Internal Operations Gateway\n  version: 2.4.1\nservers:\n  - url: /api/internal/v2\n\
-    paths:\n  /export:\n    get:\n      summary: Export operational dataset (requires X-Internal-Key header)\n      parameters:\n\
-    \        - name: cursor\n          in: query\n          schema:\n            type: string\n            example: \"{{token}}\"\
-    \n      responses:\n        \"200\":\n          description: Queued export status\n# x-ops-key: ops_{{token}}\n"
+  headers:
+  - name: Last-Modified
+    value: '{{recent_http(openapi_yaml)}}'
+  - name: ETag
+    value: '"{{stable_hex(etag_openapi, 32)}}"'
+  - name: Accept-Ranges
+    value: bytes
+  - name: Cache-Control
+    value: private, max-age=60
+  body: |
+    openapi: 3.0.3
+    info:
+      title: {{host_slug}} Operations Gateway API
+      version: 2.14.3
+      description: Internal service-to-service operations and asynchronous export endpoints.
+    servers:
+      - url: https://{{host}}/api/internal/v2
+        description: Production cluster gateway
+    components:
+      securitySchemes:
+        bearerAuth:
+          type: http
+          scheme: bearer
+          bearerFormat: JWT
+      schemas:
+        ExportJobResponse:
+          type: object
+          properties:
+            code:
+              type: integer
+              example: 0
+            request_id:
+              type: string
+              example: "{{token}}"
+            data:
+              type: object
+              properties:
+                job_id:
+                  type: string
+                  example: "exp_{{rand_hex16}}"
+                state:
+                  type: string
+                  enum: [queued, running, completed]
+                poll_url:
+                  type: string
+                  example: "/api/internal/v2/export?cursor={{token}}"
+    paths:
+      /export:
+        get:
+          summary: Queue or poll operational dataset export
+          operationId: getExportStatus
+          security:
+            - bearerAuth: []
+          parameters:
+            - name: cursor
+              in: query
+              required: false
+              schema:
+                type: string
+                example: "{{token}}"
+            - name: format
+              in: query
+              required: false
+              schema:
+                type: string
+                enum: [ndjson, csv]
+                default: ndjson
+          responses:
+            "200":
+              description: Export job accepted or status returned
+              content:
+                application/json:
+                  schema:
+                    $ref: "#/components/schemas/ExportJobResponse"
+            "401":
+              description: Missing or invalid bearer token
+      /audit/events:
+        get:
+          summary: List recent operational audit events
+          operationId: listAuditEvents
+          security:
+            - bearerAuth: []
+          parameters:
+            - name: limit
+              in: query
+              schema:
+                type: integer
+                default: 50
+          responses:
+            "200":
+              description: Paginated audit event stream
 - id: TRAP-INTERNAL-EXPORT
-  name: Secondary Internal Export Sinkhole
+  name: Internal Export Job Endpoint
   path: /api/internal/v2/export
   status: 200
   content_type: application/json; charset=utf-8
-  tarpit_ms: 900
+  tarpit_ms: 260
   action: sinkhole
-  body: '{"status":"queued","job_id":"exp_{{token}}","next_poll":"/api/internal/v2/export?cursor={{token}}","shard":"node-01"}'
+  headers:
+  - name: X-Request-Id
+    value: '{{token}}'
+  - name: Cache-Control
+    value: no-store
+  - name: X-RateLimit-Remaining
+    value: '58'
+  body: '{"code":0,"message":"ok","request_id":"{{token}}","data":{"job_id":"exp_{{rand_hex16}}","state":"queued","format":"ndjson","estimated_rows":18420,"shard":"worker-02","poll_url":"/api/internal/v2/export?cursor={{token}}","created_at":"{{now_iso}}"}}'
 - id: TRAP-JS-SOURCEMAP
-  name: Decoy Webpack SourceMap
+  name: Frontend Bundle SourceMap
   method: GET
   path_regex: ^/assets/app\.[a-f0-9]{6,16}\.js\.map$
   status: 200
   content_type: application/json; charset=utf-8
-  tarpit_ms: 400
+  tarpit_ms: 65
   action: sinkhole
-  body: '{"version":3,"file":"app.js","sources":["webpack:///src/internal/config.ts"],"sourcesContent":["export const INTERNAL_CONFIG
-    = { spec: \"/.well-known/internal-openapi.yaml?ref={{token}}\", exportUrl: \"/api/internal/v2/export\", token: \"ops_{{token}}\"
-    };"],"names":[],"mappings":""}'
+  headers:
+  - name: Last-Modified
+    value: '{{recent_http(js_sourcemap)}}'
+  - name: ETag
+    value: '"{{stable_hex(etag_sourcemap, 32)}}"'
+  - name: Accept-Ranges
+    value: bytes
+  - name: Cache-Control
+    value: public, max-age=31536000, immutable
+  body: '{"version":3,"file":"app.js","sources":["src/config/runtime.ts","src/services/exportClient.ts"],"sourcesContent":["export const RUNTIME_CONFIG = {\n  env: \"production\",\n  apiBase: \"/api/internal/v2\",\n  schemaUrl: \"/.well-known/internal-openapi.yaml\",\n  serviceToken: \"{{token}}\",\n  release: \"2.14.3\"\n} as const;\n","import { RUNTIME_CONFIG } from \"../config/runtime\";\nexport async function pollExport(cursor?: string) {\n  const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : \"\";\n  return fetch(`${RUNTIME_CONFIG.apiBase}/export${qs}`, {\n    headers: { \"X-Service-Token\": RUNTIME_CONFIG.serviceToken }\n  });\n}\n"],"names":["RUNTIME_CONFIG","env","apiBase","schemaUrl","serviceToken","release","pollExport","cursor","qs","fetch","headers"],"mappings":"AAAA,OAAO,MAAMA,iBAAiB,CAAC,CAC7BC,IAAI,YACJC,QAAQ,qBACRC,UAAU,oCACVC,aAAa,qBACbC,QAAQ,QACV"}'
 - id: TRAP-SWAGGER-UI
-  name: Decoy Swagger UI
+  name: Swagger UI Portal
   method: GET
   path: /swagger-ui.html
   status: 200
   content_type: text/html; charset=utf-8
-  tarpit_ms: 400
+  tarpit_ms: 85
   action: sinkhole
-  body: <!DOCTYPE html><html><head><title>Swagger UI</title></head><body><div id="swagger-ui" data-spec="/v2/api-docs?ref={{token}}">Swagger
-    UI</div><a href="/v2/api-docs?ref={{token}}">API Docs</a></body></html>
+  headers:
+  - name: X-Request-Id
+    value: '{{token}}'
+  - name: Cache-Control
+    value: no-cache
+  - name: X-Content-Type-Options
+    value: nosniff
+  body: |
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <title>Swagger UI</title>
+      <link rel="stylesheet" type="text/css" href="/webjars/swagger-ui/5.11.8/swagger-ui.css" />
+      <style>
+        html { box-sizing: border-box; overflow-y: scroll; }
+        *, *:before, *:after { box-sizing: inherit; }
+        body { margin: 0; background: #fafafa; }
+      </style>
+    </head>
+    <body>
+      <div id="swagger-ui"></div>
+      <script src="/webjars/swagger-ui/5.11.8/swagger-ui-bundle.js" charset="UTF-8"></script>
+      <script src="/webjars/swagger-ui/5.11.8/swagger-ui-standalone-preset.js" charset="UTF-8"></script>
+      <script>
+        window.onload = function () {
+          window.ui = SwaggerUIBundle({
+            url: "/v3/api-docs",
+            dom_id: "#swagger-ui",
+            deepLinking: true,
+            presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+            layout: "StandaloneLayout"
+          });
+        };
+      </script>
+    </body>
+    </html>
 - id: TRAP-SWAGGER-APIDOCS
-  name: Decoy OpenAPI Docs JSON
+  name: OpenAPI v3 Docs JSON
   method: GET
   path_regex: ^/v[23]/api-docs$
   status: 200
   content_type: application/json; charset=utf-8
-  tarpit_ms: 500
+  tarpit_ms: 110
   action: sinkhole
-  body: '{"swagger":"2.0","info":{"title":"Operations API","version":"2.4.1"},"paths":{"/api/internal/v2/export":{"get":{"summary":"Export
-    records","parameters":[{"name":"cursor","in":"query","default":"{{token}}"}]}}},"x-trace-key":"ops_{{token}}"}'
+  headers:
+  - name: X-Request-Id
+    value: '{{token}}'
+  - name: Cache-Control
+    value: private, max-age=30
+  body: '{"openapi":"3.0.3","info":{"title":"{{host_slug}} Platform API","version":"2.14.3"},"servers":[{"url":"https://{{host}}"}],"paths":{"/api/internal/v2/export":{"get":{"tags":["operations"],"summary":"Export operational dataset","operationId":"exportRecords","parameters":[{"name":"cursor","in":"query","required":false,"schema":{"type":"string","example":"{{token}}"}}],"responses":{"200":{"description":"OK"}}}},"/api/v2/accounts/me":{"get":{"tags":["accounts"],"summary":"Current principal metadata","operationId":"getCurrentPrincipal","responses":{"200":{"description":"OK"},"401":{"description":"Unauthorized"}}}}},"components":{"securitySchemes":{"bearerAuth":{"type":"http","scheme":"bearer","bearerFormat":"JWT"}}}}'
 - id: TRAP-DOTENV
-  name: Fake Dotenv Canary
+  name: Application Environment File
   method: GET
   path_regex: (?i)^/\.env(?:\.(?:bak|backup|local|prod|production|dev))?$
   status: 200
   content_type: text/plain; charset=utf-8
-  tarpit_ms: 400
+  tarpit_ms: 45
   action: sinkhole
-  body: 'APP_ENV=production
+  headers:
+  - name: Last-Modified
+    value: '{{recent_http(dotenv)}}'
+  - name: ETag
+    value: '"{{stable_hex(etag_dotenv, 32)}}"'
+  - name: Accept-Ranges
+    value: bytes
+  body: |
+    APP_NAME={{host_slug}}-api
+    APP_ENV=production
+    APP_KEY=base64:{{stable_b64(app_key, 32)}}
+    APP_DEBUG=false
+    APP_URL=https://{{host}}
+    LOG_CHANNEL=json
+    LOG_LEVEL=warning
 
-    APP_KEY=base64:{{b64(token)}}
+    DB_CONNECTION=pgsql
+    DB_HOST=10.16.4.12
+    DB_PORT=5432
+    DB_DATABASE={{host_slug}}_prod
+    DB_USERNAME={{host_slug}}_svc
+    DB_PASSWORD={{stable_alnum(db_pass, 24)}}
 
-    INTERNAL_SPEC_URL=/.well-known/internal-openapi.yaml?ref={{token}}
+    REDIS_HOST=10.16.4.19
+    REDIS_PORT=6379
+    REDIS_PASSWORD={{stable_alnum(redis_pass, 20)}}
+    REDIS_DB=2
 
-    INTERNAL_API_TOKEN=ops_{{token}}
+    JWT_SECRET={{token}}
+    SERVICE_API_KEY={{token}}
+    SESSION_DRIVER=redis
+    SESSION_LIFETIME=120
 
-    '
+    MAIL_MAILER=smtp
+    MAIL_HOST=smtp.{{host_domain}}
+    MAIL_PORT=587
+    MAIL_USERNAME=noreply@{{host_domain}}
+    MAIL_PASSWORD={{stable_alnum(mail_pass, 18)}}
+    MAIL_FROM_ADDRESS=noreply@{{host_domain}}
+
+    OBJECT_STORAGE_ENDPOINT=https://oss-cn-hangzhou-internal.aliyuncs.com
+    OBJECT_STORAGE_BUCKET={{host_slug}}-prod-assets
+    OBJECT_STORAGE_ACCESS_KEY=LTAI{{stable_alnum(oss_ak, 16)}}
+    OBJECT_STORAGE_SECRET_KEY={{b64(token)}}
 - id: TRAP-GIT-CONFIG
-  name: Fake Git Config Canary
+  name: Git Repository Config
   method: GET
   path: /.git/config
   status: 200
   content_type: text/plain; charset=utf-8
-  tarpit_ms: 400
+  tarpit_ms: 40
   action: sinkhole
-  body: "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n[remote \"origin\"]\n\turl = https://git-internal.invalid/ops/portal.git\n\
-    \t# ref={{token}}\n"
+  headers:
+  - name: Last-Modified
+    value: '{{recent_http(git_config)}}'
+  - name: ETag
+    value: '"{{stable_hex(etag_git_config, 32)}}"'
+  - name: Accept-Ranges
+    value: bytes
+  body: |
+    [core]
+    	repositoryformatversion = 0
+    	filemode = true
+    	bare = false
+    	logallrefupdates = true
+    [remote "origin"]
+    	url = https://ci-deploy:{{token}}@git.{{host_domain}}/platform/{{host_slug}}-web.git
+    	fetch = +refs/heads/*:refs/remotes/origin/*
+    [branch "main"]
+    	remote = origin
+    	merge = refs/heads/main
+    [branch "release/2.14"]
+    	remote = origin
+    	merge = refs/heads/release/2.14
 - id: TRAP-GIT-HEAD
-  name: Fake Git HEAD Canary
+  name: Git HEAD Reference
   method: GET
   path: /.git/HEAD
   status: 200
   content_type: text/plain; charset=utf-8
-  tarpit_ms: 300
+  tarpit_ms: 35
   action: sinkhole
-  body: 'ref: refs/heads/main
-
-    '
+  headers:
+  - name: Last-Modified
+    value: '{{recent_http(git_head)}}'
+  - name: ETag
+    value: '"{{stable_hex(etag_git_head, 32)}}"'
+  - name: Accept-Ranges
+    value: bytes
+  body: |
+    ref: refs/heads/main
 - id: TRAP-GO-PPROF
-  name: Go pprof Debug Decoy
+  name: Go pprof Profile Index
   method: GET
   path_regex: ^/debug/pprof/?$
   status: 200
   content_type: text/html; charset=utf-8
-  tarpit_ms: 400
+  tarpit_ms: 95
   action: sinkhole
-  body: '<html><head><title>/debug/pprof/</title></head><body><h1>/debug/pprof/</h1><p>Types of profiles available: allocs,
-    goroutine, heap, profile</p><!-- ref:{{token}} --></body></html>'
+  headers:
+  - name: X-Content-Type-Options
+    value: nosniff
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: |
+    <html>
+    <head>
+    <title>/debug/pprof/</title>
+    <style>
+    .profile-name{display:inline-block;width:6rem;}
+    </style>
+    </head>
+    <body>
+    /debug/pprof/<br>
+    <br>
+    Types of profiles available:
+    <table>
+    <thead><td>Count</td><td>Profile</td></thead>
+    <tr><td>148</td><td><a href="allocs?debug=1">allocs</a></td></tr>
+    <tr><td>0</td><td><a href="block?debug=1">block</a></td></tr>
+    <tr><td>0</td><td><a href="cmdline">cmdline</a></td></tr>
+    <tr><td>34</td><td><a href="goroutine?debug=1">goroutine</a></td></tr>
+    <tr><td>148</td><td><a href="heap?debug=1">heap</a></td></tr>
+    <tr><td>0</td><td><a href="mutex?debug=1">mutex</a></td></tr>
+    <tr><td>0</td><td><a href="profile">profile</a></td></tr>
+    <tr><td>14</td><td><a href="threadcreate?debug=1">threadcreate</a></td></tr>
+    <tr><td>0</td><td><a href="trace">trace</a></td></tr>
+    </table>
+    <a href="goroutine?debug=2">full goroutine stack dump</a>
+    <br>
+    <p>
+    Profile Descriptions:
+    <ul>
+    <li><div class="profile-name">allocs:</div> A sampling of all past memory allocations</li>
+    <li><div class="profile-name">block:</div> Stack traces that led to blocking on synchronization primitives</li>
+    <li><div class="profile-name">cmdline:</div> The command line invocation of the current program</li>
+    <li><div class="profile-name">goroutine:</div> Stack traces of all current goroutines. Use debug=2 as a query parameter to export in the same format as an unrecovered panic.</li>
+    <li><div class="profile-name">heap:</div> A sampling of memory allocations of live objects.</li>
+    <li><div class="profile-name">mutex:</div> Stack traces of holders of contended mutexes</li>
+    <li><div class="profile-name">profile:</div> CPU profile. You can specify the duration in the seconds GET parameter.</li>
+    <li><div class="profile-name">threadcreate:</div> Stack traces that led to the creation of new OS threads</li>
+    <li><div class="profile-name">trace:</div> A trace of execution of the current program.</li>
+    </ul>
+    </p>
+    </body>
+    </html>
 - id: TRAP-PHPINFO
-  name: PHPInfo Decoy
+  name: PHP Configuration Diagnostic Page
   method: GET
   path: /phpinfo.php
   status: 200
   content_type: text/html; charset=utf-8
-  tarpit_ms: 400
+  tarpit_ms: 110
   action: sinkhole
   scanner_only: true
-  body: <!DOCTYPE html><html><head><title>PHP 7.4.3 - phpinfo()</title></head><body><h1 class="p">PHP Version 7.4.3</h1><table><tr><td
-    class="e">System</td><td class="v">Linux app-node-01 5.15.0 x86_64</td></tr><tr><td class="e">X-Trace-Ref</td><td class="v">tr_{{token}}</td></tr></table></body></html>
+  headers:
+  - name: X-Powered-By
+    value: PHP/8.2.18
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: |
+    <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "DTD/xhtml1-transitional.dtd">
+    <html xmlns="http://www.w3.org/1999/xhtml"><head>
+    <style type="text/css">
+    body {background-color: #fff; color: #222; font-family: sans-serif;}
+    table {border-collapse: collapse; border: 0; width: 934px; box-shadow: 1px 2px 3px rgba(0,0,0,0.2);}
+    .center {text-align: center;}
+    .center table {margin: 1em auto; text-align: left;}
+    td, th {border: 1px solid #666; font-size: 75%; vertical-align: baseline; padding: 4px 5px;}
+    h1 {font-size: 150%;}
+    .p {text-align: left;}
+    .e {background-color: #ccf; width: 300px; font-weight: bold;}
+    .h {background-color: #99c; font-weight: bold;}
+    .v {background-color: #ddd; max-width: 300px; overflow-x: auto; word-wrap: break-word;}
+    </style>
+    <title>PHP 8.2.18 - phpinfo()</title></head>
+    <body><div class="center">
+    <table><tr class="h"><td><h1 class="p">PHP Version 8.2.18</h1></td></tr></table>
+    <table>
+    <tr><td class="e">System</td><td class="v">Linux web-prod-02 6.1.0-21-amd64 #1 SMP PREEMPT_DYNAMIC x86_64</td></tr>
+    <tr><td class="e">Server API</td><td class="v">FPM/FastCGI</td></tr>
+    <tr><td class="e">Loaded Configuration File</td><td class="v">/etc/php/8.2/fpm/php.ini</td></tr>
+    <tr><td class="e">PHP API</td><td class="v">20220829</td></tr>
+    <tr><td class="e">Zend Engine</td><td class="v">v4.2.18</td></tr>
+    </table>
+    <h2>PHP Variables</h2>
+    <table>
+    <tr class="h"><th>Variable</th><th>Value</th></tr>
+    <tr><td class="e">$_SERVER['HTTP_HOST']</td><td class="v">{{host}}</td></tr>
+    <tr><td class="e">$_SERVER['REMOTE_ADDR']</td><td class="v">{{client_ip}}</td></tr>
+    <tr><td class="e">$_SERVER['DOCUMENT_ROOT']</td><td class="v">/var/www/{{host_slug}}/public</td></tr>
+    <tr><td class="e">$_ENV['APP_ENV']</td><td class="v">production</td></tr>
+    <tr><td class="e">$_ENV['APP_SERVICE_KEY']</td><td class="v">{{token}}</td></tr>
+    </table>
+    </div></body></html>
 - id: TRAP-APACHE-STATUS
-  name: Apache Server-Status Decoy
+  name: Apache mod_status Dashboard
   method: GET
   path: /server-status
   status: 200
   content_type: text/html; charset=utf-8
-  tarpit_ms: 400
+  tarpit_ms: 95
   action: sinkhole
   scanner_only: true
-  body: '<html><head><title>Apache Status</title></head><body><h1>Apache Server Status for internal-gw</h1><dl><dt>Server
-    Version: Apache/2.4.54 (Unix)</dt><dt>Current Time: Mon Dec 29 16:00:00 UTC 2026</dt></dl><!-- ref:{{token}} --></body></html>'
+  headers:
+  - name: Server
+    value: Apache/2.4.58 (Ubuntu)
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: |
+    <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 3.2 Final//EN">
+    <html><head><title>Apache Status</title></head><body>
+    <h1>Apache Server Status for {{host}} (via 10.16.4.8)</h1>
+    <dl><dt>Server Version: Apache/2.4.58 (Ubuntu) OpenSSL/3.0.13</dt>
+    <dt>Server MPM: event</dt>
+    <dt>Current Time: {{now_http}}</dt>
+    <dt>Restart Time: {{recent_http}}</dt>
+    <dt>Parent Server Config. Generation: 3</dt>
+    <dt>Server load: 0.24 0.19 0.17</dt>
+    <dt>Total accesses: 418920 - Total Traffic: 14.8 GB</dt>
+    <dt>2 requests currently being processed, 48 idle workers</dt></dl>
+    <pre>___W____K___W_____________________________________....................................................................................................</pre>
+    <p>Scoreboard Key:<br />
+    "<b><code>_</code></b>" Waiting for Connection, "<b><code>S</code></b>" Starting up, "<b><code>R</code></b>" Reading Request,<br />
+    "<b><code>W</code></b>" Sending Reply, "<b><code>K</code></b>" Keepalive (read), "<b><code>.</code></b>" Open slot with no current process</p>
+    </body></html>
 - id: TRAP-WP-LOGIN
-  name: WordPress Login Decoy
+  name: WordPress Login Portal
   method: GET
   path: /wp-login.php
   status: 200
   content_type: text/html; charset=utf-8
-  tarpit_ms: 400
+  tarpit_ms: 120
   action: sinkhole
   scanner_only: true
-  body: <!DOCTYPE html><html><head><title>Log In &lsaquo; Portal &#8212; WordPress</title><meta name="generator" content="WordPress
-    6.1.1"></head><body class="login"><form name="loginform" action="/wp-login.php?ref={{token}}" method="post"><input type="text"
-    name="log"><input type="password" name="pwd"><input type="submit" value="Log In"></form></body></html>
+  headers:
+  - name: X-Powered-By
+    value: PHP/8.2.18
+  - name: Cache-Control
+    value: no-cache, must-revalidate, max-age=0
+  - name: X-Frame-Options
+    value: SAMEORIGIN
+  - name: Set-Cookie
+    value: wordpress_test_cookie=WP%20Cookie%20check; path=/
+  body: |
+    <!DOCTYPE html>
+    <html lang="en-US">
+    <head>
+      <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+      <title>Log In &lsaquo; {{host}} &#8212; WordPress</title>
+      <meta name="robots" content="max-image-preview:large, noindex, noarchive" />
+      <link rel="stylesheet" href="/wp-admin/css/login.min.css?ver=6.5.3" media="all" />
+    </head>
+    <body class="login no-js login-action-login wp-core-ui locale-en-us">
+      <div id="login">
+        <h1><a href="https://wordpress.org/">Powered by WordPress</a></h1>
+        <form name="loginform" id="loginform" action="/wp-login.php" method="post">
+          <p><label for="user_login">Username or Email Address</label><input type="text" name="log" id="user_login" class="input" value="" size="20" autocapitalize="off" autocomplete="username" required="required" /></p>
+          <p><label for="user_pass">Password</label><input type="password" name="pwd" id="user_pass" class="input password-input" value="" size="20" autocomplete="current-password" required="required" /></p>
+          <p class="forgetmenot"><input name="rememberme" type="checkbox" id="rememberme" value="forever" /> <label for="rememberme">Remember Me</label></p>
+          <p class="submit">
+            <input type="submit" name="wp-submit" id="wp-submit" class="button button-primary button-large" value="Log In" />
+            <input type="hidden" name="redirect_to" value="https://{{host}}/wp-admin/" />
+            <input type="hidden" name="_wpnonce" value="{{token}}" />
+            <input type="hidden" name="testcookie" value="1" />
+          </p>
+        </form>
+        <p id="nav"><a href="/wp-login.php?action=lostpassword">Lost your password?</a></p>
+      </div>
+    </body>
+    </html>
 - id: TRAP-PHPMYADMIN
-  name: phpMyAdmin Decoy
+  name: phpMyAdmin Login Console
   method: GET
   path_regex: (?i)^/(?:phpmyadmin|pma)/?(?:index\.php)?$
   status: 200
   content_type: text/html; charset=utf-8
-  tarpit_ms: 400
+  tarpit_ms: 130
   action: sinkhole
   scanner_only: true
-  body: <!DOCTYPE html><html><head><title>phpMyAdmin</title></head><body><h1>Welcome to phpMyAdmin 5.1.1</h1><form method="post"
-    action="/phpmyadmin/index.php?token={{token}}"><input name="pma_username"><input type="password" name="pma_password"></form></body></html>
+  headers:
+  - name: X-Powered-By
+    value: PHP/8.2.18
+  - name: X-Frame-Options
+    value: DENY
+  - name: X-Content-Type-Options
+    value: nosniff
+  - name: Cache-Control
+    value: no-store, no-cache, must-revalidate
+  - name: Set-Cookie
+    value: phpMyAdmin={{rand_hex32}}; path=/; HttpOnly; SameSite=Strict
+  body: |
+    <!doctype html>
+    <html lang="en" dir="ltr">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="robots" content="noindex,nofollow,notranslate">
+      <title>phpMyAdmin</title>
+      <link rel="stylesheet" type="text/css" href="./themes/pmahomme/css/theme.css?v=5.2.1">
+    </head>
+    <body id="loginform">
+      <div class="container">
+        <h1>Welcome to <bdo dir="ltr" lang="en">phpMyAdmin</bdo></h1>
+        <form method="post" id="login_form" action="index.php?route=/" name="login_form" class="disableAjax login hide js-show">
+          <fieldset>
+            <legend>Log in</legend>
+            <div class="item"><label for="input_username">Username:</label><input type="text" name="pma_username" id="input_username" value="" size="24" autocomplete="username"></div>
+            <div class="item"><label for="input_password">Password:</label><input type="password" name="pma_password" id="input_password" value="" size="24" autocomplete="current-password"></div>
+            <input type="hidden" name="server" value="1">
+            <input type="hidden" name="set_session" value="{{rand_hex32}}">
+            <input type="hidden" name="token" value="{{token}}">
+            <input class="btn btn-primary" value="Log in" type="submit" id="input_go">
+          </fieldset>
+        </form>
+      </div>
+    </body>
+    </html>

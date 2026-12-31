@@ -19,11 +19,11 @@ NanoWAF 主引擎本身保持轻量极简、**不内置具体厂商漏洞规则�
 | `enterprise-portal-guard` | 政企 OA 与门户加固包 | 漏洞防护 (`protection`) | ✅ | WebLogic / OA 控制台 / 静态后缀绕过 / 备份归档 / 服务端脚本上传 |
 | `cloud-middleware-guard` | 云原生与中间件管理面防护包 | 漏洞防护 (`protection`) | ✅ | Nacos / Druid / Swagger / Grafana / Apache / 云元数据 IMDS SSRF |
 | `php-cms-guard` | PHP 与建站 CMS 防护包 | 漏洞防护 (`protection`) | — | ThinkPHP / PHPUnit / WordPress / `.env` / `phpinfo` |
-| `core-canary-honeypots` | 核心语义诱饵与基础蜜罐包 | 蜜罐陷阱 (`honeypot`) | ✅ | 4 条零入侵语义诱饵 + 13 个高频路径蜜罐（OpenAPI / SourceMap / `.env` / `.git` / Swagger / phpMyAdmin） |
-| `middleware-honeypot-traps` | 中间件与云组件高仿真蜜罐包 | 蜜罐陷阱 (`honeypot`) | — | 12 个高仿真管理面诱捕陷阱（Actuator / Druid / Nacos / Solr / ES / Docker / Consul / K8s / WebLogic / OA） |
-| `dynamic-echo-honeypots` | 动态回显反扫描器蜜罐包 | 蜜罐陷阱 (`honeypot`) | — | 3 个动态计算回显陷阱（ThinkPHP Echo / MD5 / 算术校验），专治自动化漏洞扫描器 |
-| `ai-agent-deception` | AI Agent 识别与云配置诱捕包 | AI 反制 (`ai_defense`) | ✅ | 5 个 AI Agent UA 特征（CrewAI / AutoGPT / LangChain / Crawl4AI / Firecrawl）+ 云配置诱饵与陷阱 |
-| `yarx-scanner-traps` | Yarx 全量扫描器反制蜜罐包 | 蜜罐陷阱 (`honeypot`) | — | 202 个常见扫描器 PoC 回显诱捕陷阱（按需安装，轻量部署可不装） |
+| `core-canary-honeypots` | 核心语义诱饵与基础蜜罐包 | 蜜罐陷阱 (`honeypot`) | ✅ | 5 条零痕迹语义诱饵 + 13 个动态主机/时间自适应高仿真蜜罐（OpenAPI / SourceMap / `.env` / `.git` / pprof / Swagger / phpMyAdmin） |
+| `middleware-honeypot-traps` | 中间件与云组件高仿真蜜罐包 | 蜜罐陷阱 (`honeypot`) | — | 12 个生产级管理面高仿真诱捕陷阱（Actuator / Druid / Nacos / Solr / ES / Docker / Consul / K8s / WebLogic / OA） |
+| `dynamic-echo-honeypots` | 动态回显反扫描器蜜罐包 | 蜜罐陷阱 (`honeypot`) | — | 3 个无注释破绽动态计算回显陷阱（ThinkPHP Echo / MD5 / 算术校验），专治自动化漏洞扫描器 |
+| `ai-agent-deception` | AI Agent 识别与云配置诱捕包 | AI 反制 (`ai_defense`) | ✅ | 5 个 AI Agent UA 特征（CrewAI / AutoGPT / LangChain / Crawl4AI / Firecrawl）+ 生产级云配置 / Compose / GraphiQL 陷阱 |
+| `yarx-scanner-traps` | Yarx 全量扫描器反制蜜罐包 | 蜜罐陷阱 (`honeypot`) | — | 202 个无注释破绽扫描器 PoC 回显诱捕陷阱（原生 `X-Request-Id` 追踪 + 自然分布延迟，按需安装） |
 
 ## 目录结构
 

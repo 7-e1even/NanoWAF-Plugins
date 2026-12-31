@@ -1,12 +1,12 @@
 {
   "registry_name": "NanoWAF 官方插件市场 (GitHub)",
   "schema_version": 1,
-  "updated_at": "2026-12-31T03:15:41Z",
+  "updated_at": "2026-12-31T04:30:40Z",
   "plugins": [
     {
       "id": "ai-agent-deception",
       "name": "AI Agent 识别与云配置诱捕包",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "recommended": true,
       "author": "NanoWAF Community",
       "vendor": "Anti-AI / Scanner Deception",
@@ -20,7 +20,7 @@
       "cves": [
         "ANTI-AI-RECON"
       ],
-      "description": "纯蜜罐与反制扩展包（不含硬拦截规则）：补充 AI Agent 浏览器标识、响应头诱饵与高仿真伪造云配置/Compose/GraphQL 陷阱，将自动化扫描流量精准拖入黑洞。",
+      "description": "纯蜜罐与反制扩展包（不含硬拦截规则）：补充 AI Agent 浏览器标识、零痕迹响应头诱饵与高仿真生产级云配置 / Docker Compose / GraphiQL 陷阱，将自动化探测流量无感引入黑洞。",
       "file": "packs/ai-agent-deception.yaml",
       "rules_count": 0,
       "traps_count": 3,
@@ -58,7 +58,7 @@
     {
       "id": "core-canary-honeypots",
       "name": "核心语义诱饵与基础蜜罐包",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "recommended": true,
       "author": "NanoWAF Community",
       "vendor": "NanoWAF Deception",
@@ -72,7 +72,7 @@
         "Swagger"
       ],
       "cves": [],
-      "description": "推荐必装基础蜜罐：包含 4 条零入侵 HTTP/Robots 语义诱饵与 13 个高频敏感路径陷阱（OpenAPI / SourceMap / Swagger / .env / .git / phpMyAdmin），命中后自动写入追踪金丝雀并拖入黑洞。",
+      "description": "推荐必装高仿真基础蜜罐：包含 5 条零痕迹 HTTP/Robots 语义诱饵与 13 个动态自适应站点主机与时间的生产级陷阱（OpenAPI / SourceMap / Swagger / .env / .git / pprof / phpMyAdmin），消除全部蜜罐破绽并支持无感追踪。",
       "file": "packs/core-canary-honeypots.yaml",
       "rules_count": 0,
       "traps_count": 13,
@@ -82,7 +82,7 @@
     {
       "id": "dynamic-echo-honeypots",
       "name": "动态回显反扫描器蜜罐包",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "recommended": false,
       "author": "NanoWAF Community",
       "vendor": "Anti-Scanner Dynamic Echo",
@@ -94,7 +94,7 @@
         "ThinkPHP"
       ],
       "cves": [],
-      "description": "专门反制自动化漏洞扫描器的动态计算回显陷阱（支持 ThinkPHP Echo、动态 MD5 校验与算术乘法回显），让扫描器误报并锁定进黑洞隔离。",
+      "description": "专门反制自动化漏洞扫描器的高仿真动态计算回显陷阱（支持 ThinkPHP Echo、动态 MD5 校验与算术乘法回显），移除页面注释破绽并改用原生响应头携带追踪金丝雀。",
       "file": "packs/dynamic-echo-honeypots.yaml",
       "rules_count": 0,
       "traps_count": 3,
@@ -157,7 +157,7 @@
     {
       "id": "middleware-honeypot-traps",
       "name": "中间件与云组件高仿真蜜罐包",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "recommended": false,
       "author": "NanoWAF Community",
       "vendor": "Actuator / Druid / Nacos / Solr / ES / K8s / WebLogic",
@@ -169,7 +169,7 @@
         "反扫描"
       ],
       "cves": [],
-      "description": "仅对扫描器触发（scanner_only）的 12 个高仿真管理面诱捕陷阱：Actuator、Druid、Nacos、Solr、Elasticsearch、Docker Registry、Consul、K8s、WebLogic 与 OA BeanShell。",
+      "description": "仅对扫描器触发（scanner_only）的 12 个生产级管理面高仿真诱捕陷阱：Actuator、Druid、Nacos、Solr、Elasticsearch、Docker Registry、Consul、K8s、WebLogic 与 OA BeanShell，配备原生组件响应头与动态主机/时间自适应，消除全部蜜罐破绽。",
       "file": "packs/middleware-honeypot-traps.yaml",
       "rules_count": 0,
       "traps_count": 12,
@@ -205,7 +205,7 @@
     {
       "id": "yarx-scanner-traps",
       "name": "Yarx 全量扫描器反制蜜罐包",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "recommended": false,
       "author": "NanoWAF Community",
       "vendor": "Yarx / Xray Anti-Scanner",
@@ -216,7 +216,7 @@
         "高密度蜜罐"
       ],
       "cves": [],
-      "description": "收录 202 个常见自动化扫描器 PoC 回显诱捕陷阱，按需安装即可大幅消耗 Nuclei / Xray 等批量扫描器算力与告警信噪比。",
+      "description": "收录 202 个常见自动化扫描器 PoC 回显诱捕陷阱（已升级为无注释破绽响应 + 原生 X-Request-Id 金丝雀头 + 自然分布响应延迟），按需安装即可大幅消耗 Nuclei / Xray 等批量扫描器算力与告警信噪比。",
       "file": "packs/yarx-scanner-traps.yaml",
       "rules_count": 0,
       "traps_count": 202,

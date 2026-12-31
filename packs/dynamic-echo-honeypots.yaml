@@ -1,6 +1,6 @@
 id: dynamic-echo-honeypots
 name: 动态回显反扫描器蜜罐包
-version: 1.0.0
+version: 1.1.0
 recommended: false
 author: NanoWAF Community
 vendor: Anti-Scanner Dynamic Echo
@@ -11,7 +11,7 @@ tags:
 - MD5
 - ThinkPHP
 cves: []
-description: 专门反制自动化漏洞扫描器的动态计算回显陷阱（支持 ThinkPHP Echo、动态 MD5 校验与算术乘法回显），让扫描器误报并锁定进黑洞隔离。
+description: 专门反制自动化漏洞扫描器的高仿真动态计算回显陷阱（支持 ThinkPHP Echo、动态 MD5 校验与算术乘法回显），移除页面注释破绽并改用原生响应头携带追踪金丝雀。
 traps:
 - id: YARX-THINKPHP-CAPTCHA
   name: ThinkPHP Dynamic Echo Trap
@@ -21,17 +21,29 @@ traps:
   body_regex: server\[REQUEST_METHOD\]=(?P<echo>[A-Za-z0-9%+/_=-]{4,128})
   status: 200
   content_type: text/html; charset=utf-8
-  tarpit_ms: 700
+  tarpit_ms: 145
   action: sinkhole
-  body: <html><body>{{echo}}1<!-- ref:{{token}} --></body></html>
+  headers:
+  - name: X-Powered-By
+    value: PHP/7.4.33
+  - name: Cache-Control
+    value: no-cache
+  - name: X-Request-Id
+    value: '{{token}}'
+  body: '{{echo}}1'
 - id: YARX-DYNAMIC-MD5-PROBE
   name: Dynamic MD5 Verification Trap
   path_regex: ^/(?:weaver|seeyon|jeecg-boot|ecology|ufida)/.*$
   query_regex: (?i)(?:md5|hash|verify|token)=(?P<seed>[A-Za-z0-9._-]{3,48})
   status: 200
   content_type: text/plain; charset=utf-8
-  tarpit_ms: 600
+  tarpit_ms: 120
   action: sinkhole
+  headers:
+  - name: Cache-Control
+    value: no-store
+  - name: X-Request-Id
+    value: '{{token}}'
   body: '{{md5(seed)}}'
 - id: YARX-DYNAMIC-ARITH-PROBE
   name: Dynamic Arithmetic Verification Trap
@@ -39,6 +51,11 @@ traps:
   query_regex: (?P<a>\d{2,8})(?:%2A|\*)(?P<b>\d{2,8})
   status: 200
   content_type: text/plain; charset=utf-8
-  tarpit_ms: 600
+  tarpit_ms: 135
   action: sinkhole
+  headers:
+  - name: Cache-Control
+    value: no-store
+  - name: X-Request-Id
+    value: '{{token}}'
   body: '{{mul(a,b)}}'

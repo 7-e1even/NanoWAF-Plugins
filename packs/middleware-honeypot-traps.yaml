@@ -1,0 +1,142 @@
+id: middleware-honeypot-traps
+name: 中间件与云组件高仿真蜜罐包
+version: 1.0.0
+recommended: false
+author: NanoWAF Community
+vendor: Actuator / Druid / Nacos / Solr / ES / K8s / WebLogic
+category: honeypot
+tags:
+- 蜜罐
+- 中间件
+- 云原生
+- 反扫描
+cves: []
+description: 仅对扫描器触发（scanner_only）的 12 个高仿真管理面诱捕陷阱：Actuator、Druid、Nacos、Solr、Elasticsearch、Docker Registry、Consul、K8s、WebLogic
+  与 OA BeanShell。
+traps:
+- id: YARX-SPRINGBOOT-ACTUATOR-ENV
+  name: Spring Boot Actuator Env Decoy
+  method: GET
+  path_regex: ^/(?:actuator/)?env$
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 500
+  action: sinkhole
+  scanner_only: true
+  body: '{"activeProfiles":["prod"],"propertySources":[{"name":"systemProperties","properties":{"java.version":{"value":"1.8.0_292"},"os.arch":{"value":"amd64"},"app.trace.token":{"value":"ops_{{token}}"}}}]}'
+- id: YARX-SPRINGBOOT-ACTUATOR-MAPPINGS
+  name: Spring Boot Actuator Mappings Decoy
+  method: GET
+  path: /actuator/mappings
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 500
+  action: sinkhole
+  scanner_only: true
+  body: '{"contexts":{"application":{"mappings":{"dispatcherServlets":{"dispatcherServlet":[{"predicate":"{GET /api/internal/v2/export}","handler":"InternalExportController#export","details":{"trace":"{{token}}"}}]}}}}}'
+- id: YARX-DRUID-MONITOR
+  name: Alibaba Druid Monitor Decoy
+  method: GET
+  path: /druid/index.html
+  status: 200
+  content_type: text/html; charset=utf-8
+  tarpit_ms: 500
+  action: sinkhole
+  scanner_only: true
+  body: <!DOCTYPE html><html><head><title>Druid Stat Index</title></head><body><h1>Druid Stat Index</h1><!-- ref:{{token}}
+    --><a href="/druid/basic.json?ref={{token}}">basic.json</a></body></html>
+- id: YARX-DRUID-BASIC-JSON
+  name: Alibaba Druid Basic JSON Decoy
+  method: GET
+  path: /druid/basic.json
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 500
+  action: sinkhole
+  scanner_only: true
+  body: '{"ResultCode":1,"Content":{"Version":"1.2.8","Drivers":["com.mysql.cj.jdbc.Driver"],"JavaVersion":"1.8.0_292","TraceRef":"tr_{{token}}"}}'
+- id: YARX-NACOS-USERS
+  name: Nacos Auth Decoy
+  method: GET
+  path: /nacos/v1/auth/users
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 500
+  action: sinkhole
+  scanner_only: true
+  body: '{"totalCount":1,"pageNumber":1,"pagesAvailable":1,"pageItems":[{"username":"nacos","password":"$2a$10$ops{{token}}"}]}'
+- id: YARX-SOLR-CORES
+  name: Apache Solr Admin Cores Decoy
+  method: GET
+  path: /solr/admin/cores
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 500
+  action: sinkhole
+  scanner_only: true
+  body: '{"responseHeader":{"status":0,"QTime":3},"status":{"core0":{"name":"core0","instanceDir":"/var/solr/data/core0","trace":"{{token}}"}}}'
+- id: YARX-ES-CAT-INDICES
+  name: Elasticsearch Cat Indices Decoy
+  method: GET
+  path: /_cat/indices
+  status: 200
+  content_type: text/plain; charset=utf-8
+  tarpit_ms: 500
+  action: sinkhole
+  scanner_only: true
+  body: 'green open audit-logs-2026 {{token}} 1 0 18420 0 12.4mb 12.4mb
+
+    green open internal-ops-v2 {{token}} 1 0 4096 0 4.2mb 4.2mb
+
+    '
+- id: YARX-DOCKER-REGISTRY
+  name: Docker Registry Catalog Decoy
+  method: GET
+  path: /v2/_catalog
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 500
+  action: sinkhole
+  scanner_only: true
+  body: '{"repositories":["internal/ops-gateway","internal/portal-api"],"trace":"{{token}}"}'
+- id: YARX-CONSUL-SELF
+  name: Consul Agent Self Decoy
+  method: GET
+  path: /v1/agent/self
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 500
+  action: sinkhole
+  scanner_only: true
+  body: '{"Config":{"Datacenter":"dc1","NodeName":"consul-node-01","Version":"1.14.2"},"Meta":{"ref":"{{token}}"}}'
+- id: YARX-K8S-PODS
+  name: Kubernetes API Unauth Decoy
+  method: GET
+  path: /api/v1/namespaces/default/pods
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 600
+  action: sinkhole
+  scanner_only: true
+  body: '{"kind":"PodList","apiVersion":"v1","items":[{"metadata":{"name":"ops-gateway-7d9c","namespace":"default","annotations":{"trace":"tr_{{token}}"}},"status":{"phase":"Running"}}]}'
+- id: YARX-WEBLOGIC-CONSOLE
+  name: WebLogic Admin Console Decoy
+  method: GET
+  path_regex: (?i)^/console/(?:login/LoginForm\.jsp|css/.*console\.portal)$
+  status: 200
+  content_type: text/html; charset=utf-8
+  tarpit_ms: 500
+  action: sinkhole
+  scanner_only: true
+  body: <html><head><title>Oracle WebLogic Server Administration Console</title></head><body><h1>Oracle WebLogic Server Administration
+    Console 12c</h1><!-- ref:{{token}} --></body></html>
+- id: YARX-OA-BSH-SERVLET
+  name: Enterprise Java BeanShell Servlet Decoy
+  path_regex: (?i)^/(?:weaver|servlet/~ic)/bsh\.servlet\.BshServlet$
+  status: 200
+  content_type: text/html; charset=utf-8
+  tarpit_ms: 600
+  action: sinkhole
+  scanner_only: true
+  body: <html><head><title>BeanShell Test Servlet</title></head><body><h1>BeanShell Test Servlet</h1><form method="post"><textarea
+    name="bsh.script"></textarea><input type="submit" value="Script"></form><!-- ref:{{token}} --></body></html>

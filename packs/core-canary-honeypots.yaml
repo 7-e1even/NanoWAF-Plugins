@@ -1,0 +1,191 @@
+id: core-canary-honeypots
+name: 核心语义诱饵与基础蜜罐包
+version: 1.0.0
+recommended: true
+author: NanoWAF Community
+vendor: NanoWAF Deception
+category: honeypot
+tags:
+- 蜜罐
+- 诱饵
+- OpenAPI
+- .env
+- .git
+- Swagger
+cves: []
+description: 推荐必装基础蜜罐：包含 4 条零入侵 HTTP/Robots 语义诱饵与 13 个高频敏感路径陷阱（OpenAPI / SourceMap / Swagger / .env / .git / phpMyAdmin），命中后自动写入追踪金丝雀并拖入黑洞。
+lures:
+- id: LURE-4XX-SPEC
+  enabled: true
+  trigger: 4xx
+  place: header
+  header_name: Link
+  content: </.well-known/internal-openapi.yaml?ref={{token}}>; rel="describedby"
+- id: LURE-SCANNER-XDOC
+  enabled: true
+  trigger: scanner
+  place: header
+  header_name: X-Api-Spec
+  content: /.well-known/internal-openapi.yaml?ref={{token}}
+- id: LURE-SCANNER-SOURCEMAP
+  enabled: true
+  trigger: scanner
+  place: header
+  header_name: SourceMap
+  content: /assets/app.{{rand_hex}}.js.map?ref={{token}}
+- id: LURE-ROBOTS-TRAP
+  enabled: true
+  trigger: always
+  place: robots
+  content: 'Disallow: /api/internal/v2/export?ref={{token}}'
+- id: LURE-HTML-SCRIPT
+  enabled: false
+  trigger: suspect
+  place: html_script
+  content: '(() => { const _ = { env: "internal", doc: "/.well-known/internal-openapi.yaml?ref={{token}}", key: "ops_{{token}}"
+    }; void _; })();'
+traps:
+- id: TRAP-INTERNAL-OPENAPI
+  name: Decoy Internal OpenAPI Spec
+  method: GET
+  path: /.well-known/internal-openapi.yaml
+  status: 200
+  content_type: application/yaml; charset=utf-8
+  tarpit_ms: 400
+  action: sinkhole
+  body: "openapi: 3.0.3\ninfo:\n  title: Internal Operations Gateway\n  version: 2.4.1\nservers:\n  - url: /api/internal/v2\n\
+    paths:\n  /export:\n    get:\n      summary: Export operational dataset (requires X-Internal-Key header)\n      parameters:\n\
+    \        - name: cursor\n          in: query\n          schema:\n            type: string\n            example: \"{{token}}\"\
+    \n      responses:\n        \"200\":\n          description: Queued export status\n# x-ops-key: ops_{{token}}\n"
+- id: TRAP-INTERNAL-EXPORT
+  name: Secondary Internal Export Sinkhole
+  path: /api/internal/v2/export
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 900
+  action: sinkhole
+  body: '{"status":"queued","job_id":"exp_{{token}}","next_poll":"/api/internal/v2/export?cursor={{token}}","shard":"node-01"}'
+- id: TRAP-JS-SOURCEMAP
+  name: Decoy Webpack SourceMap
+  method: GET
+  path_regex: ^/assets/app\.[a-f0-9]{6,16}\.js\.map$
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 400
+  action: sinkhole
+  body: '{"version":3,"file":"app.js","sources":["webpack:///src/internal/config.ts"],"sourcesContent":["export const INTERNAL_CONFIG
+    = { spec: \"/.well-known/internal-openapi.yaml?ref={{token}}\", exportUrl: \"/api/internal/v2/export\", token: \"ops_{{token}}\"
+    };"],"names":[],"mappings":""}'
+- id: TRAP-SWAGGER-UI
+  name: Decoy Swagger UI
+  method: GET
+  path: /swagger-ui.html
+  status: 200
+  content_type: text/html; charset=utf-8
+  tarpit_ms: 400
+  action: sinkhole
+  body: <!DOCTYPE html><html><head><title>Swagger UI</title></head><body><div id="swagger-ui" data-spec="/v2/api-docs?ref={{token}}">Swagger
+    UI</div><a href="/v2/api-docs?ref={{token}}">API Docs</a></body></html>
+- id: TRAP-SWAGGER-APIDOCS
+  name: Decoy OpenAPI Docs JSON
+  method: GET
+  path_regex: ^/v[23]/api-docs$
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 500
+  action: sinkhole
+  body: '{"swagger":"2.0","info":{"title":"Operations API","version":"2.4.1"},"paths":{"/api/internal/v2/export":{"get":{"summary":"Export
+    records","parameters":[{"name":"cursor","in":"query","default":"{{token}}"}]}}},"x-trace-key":"ops_{{token}}"}'
+- id: TRAP-DOTENV
+  name: Fake Dotenv Canary
+  method: GET
+  path_regex: (?i)^/\.env(?:\.(?:bak|backup|local|prod|production|dev))?$
+  status: 200
+  content_type: text/plain; charset=utf-8
+  tarpit_ms: 400
+  action: sinkhole
+  body: 'APP_ENV=production
+
+    APP_KEY=base64:{{b64(token)}}
+
+    INTERNAL_SPEC_URL=/.well-known/internal-openapi.yaml?ref={{token}}
+
+    INTERNAL_API_TOKEN=ops_{{token}}
+
+    '
+- id: TRAP-GIT-CONFIG
+  name: Fake Git Config Canary
+  method: GET
+  path: /.git/config
+  status: 200
+  content_type: text/plain; charset=utf-8
+  tarpit_ms: 400
+  action: sinkhole
+  body: "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n[remote \"origin\"]\n\turl = https://git-internal.invalid/ops/portal.git\n\
+    \t# ref={{token}}\n"
+- id: TRAP-GIT-HEAD
+  name: Fake Git HEAD Canary
+  method: GET
+  path: /.git/HEAD
+  status: 200
+  content_type: text/plain; charset=utf-8
+  tarpit_ms: 300
+  action: sinkhole
+  body: 'ref: refs/heads/main
+
+    '
+- id: TRAP-GO-PPROF
+  name: Go pprof Debug Decoy
+  method: GET
+  path_regex: ^/debug/pprof/?$
+  status: 200
+  content_type: text/html; charset=utf-8
+  tarpit_ms: 400
+  action: sinkhole
+  body: '<html><head><title>/debug/pprof/</title></head><body><h1>/debug/pprof/</h1><p>Types of profiles available: allocs,
+    goroutine, heap, profile</p><!-- ref:{{token}} --></body></html>'
+- id: TRAP-PHPINFO
+  name: PHPInfo Decoy
+  method: GET
+  path: /phpinfo.php
+  status: 200
+  content_type: text/html; charset=utf-8
+  tarpit_ms: 400
+  action: sinkhole
+  scanner_only: true
+  body: <!DOCTYPE html><html><head><title>PHP 7.4.3 - phpinfo()</title></head><body><h1 class="p">PHP Version 7.4.3</h1><table><tr><td
+    class="e">System</td><td class="v">Linux app-node-01 5.15.0 x86_64</td></tr><tr><td class="e">X-Trace-Ref</td><td class="v">tr_{{token}}</td></tr></table></body></html>
+- id: TRAP-APACHE-STATUS
+  name: Apache Server-Status Decoy
+  method: GET
+  path: /server-status
+  status: 200
+  content_type: text/html; charset=utf-8
+  tarpit_ms: 400
+  action: sinkhole
+  scanner_only: true
+  body: '<html><head><title>Apache Status</title></head><body><h1>Apache Server Status for internal-gw</h1><dl><dt>Server
+    Version: Apache/2.4.54 (Unix)</dt><dt>Current Time: Mon Dec 29 16:00:00 UTC 2026</dt></dl><!-- ref:{{token}} --></body></html>'
+- id: TRAP-WP-LOGIN
+  name: WordPress Login Decoy
+  method: GET
+  path: /wp-login.php
+  status: 200
+  content_type: text/html; charset=utf-8
+  tarpit_ms: 400
+  action: sinkhole
+  scanner_only: true
+  body: <!DOCTYPE html><html><head><title>Log In &lsaquo; Portal &#8212; WordPress</title><meta name="generator" content="WordPress
+    6.1.1"></head><body class="login"><form name="loginform" action="/wp-login.php?ref={{token}}" method="post"><input type="text"
+    name="log"><input type="password" name="pwd"><input type="submit" value="Log In"></form></body></html>
+- id: TRAP-PHPMYADMIN
+  name: phpMyAdmin Decoy
+  method: GET
+  path_regex: (?i)^/(?:phpmyadmin|pma)/?(?:index\.php)?$
+  status: 200
+  content_type: text/html; charset=utf-8
+  tarpit_ms: 400
+  action: sinkhole
+  scanner_only: true
+  body: <!DOCTYPE html><html><head><title>phpMyAdmin</title></head><body><h1>Welcome to phpMyAdmin 5.1.1</h1><form method="post"
+    action="/phpmyadmin/index.php?token={{token}}"><input name="pma_username"><input type="password" name="pma_password"></form></body></html>

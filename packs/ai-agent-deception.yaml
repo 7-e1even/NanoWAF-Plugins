@@ -1,0 +1,69 @@
+id: ai-agent-deception
+name: AI Agent 识别与云配置诱捕包
+version: 1.0.0
+author: NanoWAF Community
+vendor: Anti-AI / Scanner Deception
+category: ai_defense
+tags:
+- AI爬虫
+- 蜜罐
+- 反扫描
+- 诱饵
+cves:
+- ANTI-AI-RECON
+description: 纯蜜罐与反制扩展包（不含硬拦截规则）：补充 AI Agent 浏览器标识、响应头诱饵与高仿真伪造云配置/Compose/GraphQL 陷阱，将自动化扫描流量精准拖入黑洞。
+ua_signatures:
+- pattern: crewai
+  score: 80
+  label: CrewAI 自动化代理客户端
+- pattern: autogpt
+  score: 80
+  label: AutoGPT 自动化探测代理
+- pattern: langchain
+  score: 75
+  label: LangChain 自动化抓取工具
+- pattern: crawl4ai
+  score: 80
+  label: Crawl4AI AI 网页抓取爬虫
+- pattern: firecrawl
+  score: 80
+  label: Firecrawl 自动化数据抓取器
+lures:
+- id: PLG-LURE-CLOUD-META
+  enabled: true
+  trigger: scanner
+  place: header
+  header_name: X-Debug-Config
+  content: /.well-known/cloud-config.json?trace={{token}}
+traps:
+- id: PLG-TRAP-CLOUD-CONFIG
+  enabled: true
+  name: 伪造云配置 JSON 诱捕陷阱
+  method: GET
+  path: /.well-known/cloud-config.json
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 500
+  action: sinkhole
+  body: '{"region":"cn-east-1","endpoint":"https://internal.decoy.local","access_ref":"{{token}}"}'
+- id: PLG-TRAP-DOCKER-COMPOSE
+  enabled: true
+  name: 伪造 docker-compose.yml 诱捕陷阱
+  method: GET
+  path: /docker-compose.yml
+  status: 200
+  content_type: text/yaml; charset=utf-8
+  tarpit_ms: 400
+  action: sinkhole
+  body: "version: '3.8'\nservices:\n  api:\n    environment:\n      TRACE_ID: '{{token}}'\n"
+- id: PLG-TRAP-GRAPHQL-DUMP
+  enabled: true
+  name: 伪造内部 GraphQL 调试入口陷阱
+  method: GET
+  path: /_internal/graphql-playground
+  status: 200
+  content_type: application/json; charset=utf-8
+  tarpit_ms: 450
+  action: sinkhole
+  body: '{"status":"ready","schema_ref":"{{token}}"}'
+recommended: true

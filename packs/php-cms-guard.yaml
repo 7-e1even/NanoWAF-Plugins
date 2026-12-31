@@ -1,0 +1,101 @@
+id: php-cms-guard
+name: PHP 与建站 CMS 防护规则包
+version: 1.0.0
+author: NanoWAF Community
+vendor: ThinkPHP / WordPress / PHPUnit / Laravel
+category: protection
+tags:
+- ThinkPHP
+- WordPress
+- PHP
+- CMS
+cves:
+- CVE-2018-20062
+- CVE-2017-9841
+- WP-XMLRPC-ABUSE
+description: 防护 ThinkPHP 动态方法调用、PHPUnit eval-stdin 远程执行、WordPress XML-RPC 滥用、用户枚举、wp-config 备份探测与 .env/phpinfo 敏感文件暴露。
+rules:
+- id: VP-THINKPHP-INVOKE
+  name: ThinkPHP 动态方法调用拦截 (CVE-2018-20062)
+  category: rce
+  severity: critical
+  score: 90
+  action: block
+  enabled: true
+  match_logic: any
+  conditions:
+  - target: uri
+    match_type: contains
+    pattern: invokefunction
+  - target: uri
+    match_type: contains
+    pattern: call_user_func_array
+  - target: body
+    match_type: contains
+    pattern: invokefunction
+- id: VP-PHPUNIT-EVAL-STDIN
+  name: PHPUnit eval-stdin.php 远程代码执行拦截 (CVE-2017-9841)
+  category: rce
+  severity: critical
+  score: 95
+  action: block
+  enabled: true
+  match_logic: all
+  conditions:
+  - target: path
+    match_type: contains
+    pattern: phpunit/src/Util/PHP/eval-stdin.php
+- id: PLG-WP-XMLRPC-BLOCK
+  name: WordPress xmlrpc.php 接口滥用防护
+  category: virtual_patch
+  severity: high
+  score: 80
+  action: block
+  enabled: true
+  match_logic: all
+  conditions:
+  - target: path
+    match_type: exact
+    pattern: /xmlrpc.php
+- id: PLG-WP-CONFIG-BACKUP
+  name: WordPress 配置文件备份泄露探测拦截
+  category: info_leak
+  severity: high
+  score: 85
+  action: block
+  enabled: true
+  match_logic: all
+  conditions:
+  - target: path
+    match_type: regex
+    pattern: (?i)/wp-config\.php(?:\.bak|\.old|\.swp|~|\.save|\.txt)$
+- id: PLG-WP-USER-ENUM
+  name: WordPress REST 接口未授权用户列表枚举拦截
+  category: info_leak
+  severity: medium
+  score: 70
+  action: block
+  enabled: true
+  match_logic: all
+  conditions:
+  - target: path
+    match_type: prefix
+    pattern: /wp-json/wp/v2/users
+- id: PLG-PHP-SENSITIVE-FILES
+  name: PHP 站点环境配置与调试信息文件泄露拦截
+  category: info_leak
+  severity: high
+  score: 85
+  action: block
+  enabled: true
+  match_logic: any
+  conditions:
+  - target: path
+    match_type: exact
+    pattern: /.env
+  - target: path
+    match_type: exact
+    pattern: /phpinfo.php
+  - target: path
+    match_type: contains
+    pattern: /vendor/phpunit/

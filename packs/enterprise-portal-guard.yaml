@@ -1,0 +1,114 @@
+id: enterprise-portal-guard
+name: 政企 OA 与老旧门户加固包
+version: 1.0.0
+recommended: true
+author: NanoWAF Community
+vendor: 通用政企 OA / ERP / WebLogic 门户
+category: protection
+tags:
+- OA
+- WebLogic
+- 政企门户
+- 木马上传
+cves:
+- CVE-2020-14882
+- CVE-2017-10271
+description: 面向难以停机升级的政企 OA、ERP 与 WebLogic 门户，拦截未授权脚本控制台、WebLogic XMLDecoder 与静态路径绕过、备份归档泄露及服务端木马上传。
+rules:
+- id: VP-WEBLOGIC-XMLDECODER
+  name: Oracle WebLogic WLS-WSAT XMLDecoder 接口拦截 (CVE-2017-10271)
+  category: rce
+  severity: critical
+  score: 95
+  action: block
+  enabled: true
+  match_logic: any
+  conditions:
+  - target: path
+    match_type: prefix
+    pattern: /wls-wsat/
+  - target: path
+    match_type: prefix
+    pattern: /_async/AsyncResponseService
+- id: PLG-OA-WEBLOGIC-CONSOLE-BYPASS
+  name: WebLogic 控制台静态路径权限绕过防护 (CVE-2020-14882)
+  category: virtual_patch
+  severity: critical
+  score: 95
+  action: block
+  enabled: true
+  match_logic: all
+  conditions:
+  - target: uri
+    match_type: regex
+    pattern: (?i)/console/(?:css|images)/.*console\.portal
+- id: PLG-OA-LEGACY-SCRIPT-CONSOLE
+  name: 老旧门户脚本控制台公网暴露拦截
+  category: rce
+  severity: critical
+  score: 95
+  action: block
+  enabled: true
+  match_logic: any
+  conditions:
+  - target: path
+    match_type: contains
+    pattern: /bsh.servlet
+  - target: path
+    match_type: contains
+    pattern: /servlet/~ic/
+  - target: path
+    match_type: contains
+    pattern: /seeyon/thirdpartyController.do
+- id: PLG-OA-UNAUTH-AJAX-BYPASS
+  name: 门户静态资源后缀绕过鉴权探测拦截
+  category: virtual_patch
+  severity: high
+  score: 88
+  action: block
+  enabled: true
+  match_logic: all
+  conditions:
+  - target: uri
+    match_type: regex
+    pattern: (?i)(?:\.css|\.js|\.png|\.ico)[;/].*\.(?:do|jsp|action)
+- id: PLG-OA-BACKUP-ARCHIVE-LEAK
+  name: 站点源码与数据库备份归档文件下载拦截
+  category: info_leak
+  severity: high
+  score: 85
+  action: block
+  enabled: true
+  match_logic: all
+  conditions:
+  - target: path
+    match_type: regex
+    pattern: (?i)/(?:backup|db|dump|www|wwwroot|site|oa|database)\.(?:zip|tar\.gz|tgz|sql|bak|rar|7z)$
+- id: VP-WEBSHELL-UPLOAD
+  name: Multipart 文件上传体含服务端脚本代码拦截
+  category: webshell
+  severity: critical
+  score: 90
+  action: block
+  enabled: true
+  match_logic: all
+  conditions:
+  - target: header
+    header_name: content-type
+    match_type: contains
+    pattern: multipart/form-data
+  - target: body
+    match_type: regex
+    pattern: (?i)(<\?php|<\?=|eval\s*\(\s*\$_(POST|GET|REQUEST)|Runtime\.getRuntime\(\)\.exec)
+- id: PLG-OA-DANGEROUS-UPLOAD-EXT
+  name: 禁止上传可执行服务端脚本后缀文件
+  category: webshell
+  severity: critical
+  score: 95
+  action: block
+  enabled: true
+  match_logic: all
+  conditions:
+  - target: filename
+    match_type: regex
+    pattern: (?i)\.(?:jsp|jspx|php|phtml|asp|aspx|ashx|cfm)$

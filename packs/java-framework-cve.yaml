@@ -1,0 +1,190 @@
+id: java-framework-cve
+name: Java 与 Spring 生态防护规则包
+version: 1.0.0
+recommended: true
+author: NanoWAF Community
+vendor: Log4j2 / Fastjson / Struts2 / Spring Boot / Spring Cloud
+category: protection
+tags:
+- Java
+- Spring
+- Log4j2
+- Fastjson
+- Struts2
+cves:
+- CVE-2021-44228
+- CVE-2022-22965
+- CVE-2022-22963
+- CVE-2022-22947
+description: 覆盖 Java Web 与 Spring 微服务高频高危漏洞及管理面暴露防护：Log4j2 JNDI、Fastjson AutoType、Struts2 OGNL、Spring4Shell、Spring Cloud SpEL/Gateway、Actuator、Eureka
+  及配置文件泄露。
+rules:
+- id: VP-LOG4J2-JNDI
+  name: Apache Log4j2 JNDI 查找注入拦截 (CVE-2021-44228)
+  category: rce
+  severity: critical
+  score: 98
+  action: block
+  enabled: true
+  match_logic: any
+  conditions:
+  - target: headers
+    match_type: regex
+    pattern: (?i)\$\{(?:jndi|lower|upper|env|sys|java):[^}]{0,120}(?:ldap|rmi|dns|iiop|corba|http)
+  - target: uri
+    match_type: regex
+    pattern: (?i)\$\{jndi:(?:ldap|rmi|dns|iiop|http)
+  - target: body
+    match_type: regex
+    pattern: (?i)\$\{jndi:(?:ldap|rmi|dns|iiop|http)
+- id: VP-FASTJSON-AUTOTYPE
+  name: Fastjson AutoType 反序列化特征拦截
+  category: deserialization
+  severity: critical
+  score: 95
+  action: block
+  enabled: true
+  match_logic: all
+  conditions:
+  - target: body
+    match_type: contains
+    pattern: '@type'
+  - target: body
+    match_type: regex
+    pattern: (?i)(JdbcRowSetImpl|TemplatesImpl|BasicDataSource|Inet4Address|java\.net\.URL|com\.sun\.rowset)
+- id: VP-OGNL-STRUTS
+  name: Struts2 / OGNL 表达式注入拦截
+  category: expression_injection
+  severity: critical
+  score: 95
+  action: block
+  enabled: true
+  match_logic: any
+  conditions:
+  - target: headers
+    match_type: contains
+    pattern: '%{#'
+  - target: headers
+    match_type: contains
+    pattern: opensymphony.xwork2
+  - target: uri
+    match_type: contains
+    pattern: '%{#'
+  - target: body
+    match_type: contains
+    pattern: opensymphony.xwork2
+- id: VP-SPRING-CLASSLOADER
+  name: Spring4Shell ClassLoader 参数绑定拦截 (CVE-2022-22965)
+  category: rce
+  severity: critical
+  score: 95
+  action: block
+  enabled: true
+  match_logic: any
+  conditions:
+  - target: fields
+    match_type: contains
+    pattern: class.module.classloader
+  - target: body
+    match_type: contains
+    pattern: class.module.classloader
+  - target: uri
+    match_type: contains
+    pattern: class.module.classloader
+- id: VP-SPRING-SPEL-HDR
+  name: Spring Cloud Function SpEL 路由头注入拦截 (CVE-2022-22963)
+  category: expression_injection
+  severity: critical
+  score: 95
+  action: block
+  enabled: true
+  match_logic: all
+  conditions:
+  - target: header
+    header_name: spring.cloud.function.routing-expression
+    match_type: regex
+    pattern: .+
+- id: PLG-SPRING-GATEWAY-ROUTES
+  name: Spring Cloud Gateway 动态路由管理接口拦截 (CVE-2022-22947)
+  category: rce
+  severity: critical
+  score: 95
+  action: block
+  enabled: true
+  match_logic: any
+  conditions:
+  - target: path
+    match_type: prefix
+    pattern: /actuator/gateway/routes
+  - target: path
+    match_type: prefix
+    pattern: /actuator/gateway/refresh
+- id: PLG-SPRING-ACTUATOR-SENSITIVE
+  name: Spring Boot Actuator 敏感管理端点公网访问拦截
+  category: info_leak
+  severity: high
+  score: 85
+  action: block
+  enabled: true
+  match_logic: any
+  conditions:
+  - target: path
+    match_type: prefix
+    pattern: /actuator/env
+  - target: path
+    match_type: prefix
+    pattern: /actuator/heapdump
+  - target: path
+    match_type: prefix
+    pattern: /actuator/jolokia
+  - target: path
+    match_type: prefix
+    pattern: /actuator/mappings
+- id: PLG-SPRING-CONFIG-EXPOSURE
+  name: Spring 配置文件敏感路径下载拦截
+  category: info_leak
+  severity: high
+  score: 80
+  action: block
+  enabled: true
+  match_logic: any
+  conditions:
+  - target: path
+    match_type: contains
+    pattern: application.yml
+  - target: path
+    match_type: contains
+    pattern: application-prod.properties
+  - target: path
+    match_type: contains
+    pattern: bootstrap.yml
+- id: PLG-SPRING-EUREKA-EXPOSURE
+  name: Spring Cloud Eureka 注册中心公网暴露防护
+  category: info_leak
+  severity: high
+  score: 80
+  action: block
+  enabled: true
+  match_logic: any
+  conditions:
+  - target: path
+    match_type: prefix
+    pattern: /eureka/apps
+  - target: path
+    match_type: prefix
+    pattern: /eureka/status
+- id: VP-DRUID-JS-EXEC
+  name: 服务端嵌入式 JavaScript 引擎执行拦截 (Druid / Nashorn)
+  category: rce
+  severity: critical
+  score: 90
+  action: block
+  enabled: true
+  match_logic: all
+  conditions:
+  - target: body
+    match_type: contains
+    pattern: javascript
+  - target: body
+    match_type: regex
+    pattern: (?i)(java\.lang\.Runtime|java\.lang\.ProcessBuilder|javax\.script\.ScriptEngine)
